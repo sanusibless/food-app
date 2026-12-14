@@ -128,8 +128,6 @@ export function SunburstDecoration({ variant, screenWidth }: SunburstDecorationP
         height={geometry.height}
         viewBox={`0 0 ${geometry.width} ${geometry.height}`}
         fill="none"
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
       >
         <Defs>
           <LinearGradient id="tlSunburstGrad" x1="0" y1="0" x2="1" y2="1">
@@ -149,8 +147,6 @@ export function SunburstDecoration({ variant, screenWidth }: SunburstDecorationP
       height={geometry.height}
       viewBox={`0 0 ${geometry.width} ${geometry.height}`}
       fill="none"
-      importantForAccessibility="no-hide-descendants"
-      accessibilityElementsHidden
     >
       <Defs>
         <LinearGradient id="brSunburstGrad" x1="0.1" y1="0.95" x2="0.95" y2="0.05">

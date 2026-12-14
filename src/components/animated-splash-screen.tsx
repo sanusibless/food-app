@@ -1,15 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 
 import { FoodLogo } from '@/components/food-logo';
 import { SunburstDecoration } from '@/components/sunburst-decoration';
@@ -21,12 +13,29 @@ export type AnimatedSplashScreenProps = {
   holdDurationMs?: number;
 };
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+type SplashPhase = 'enter' | 'visible' | 'exit';
+
+const CSS_EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
+const DEFAULT_DESIGN_WIDTH = 375;
+const MIN_DESIGN_WIDTH = 320;
+const MAX_DESIGN_WIDTH = 460;
+
+const emptySubscribe = () => () => {};
+
+function clampDesignWidth(width: number): number {
+  if (!Number.isFinite(width) || width <= 0) {
+    return DEFAULT_DESIGN_WIDTH;
+  }
+  return Math.min(Math.max(width, MIN_DESIGN_WIDTH), MAX_DESIGN_WIDTH);
+}
 
 /**
  * Branded full-screen splash overlay matching the Food app launch design:
  * pure white canvas, subtle top-left light-gray sunburst, bold bottom-right
  * orange sunburst, and centered "Food" vector logo.
+ *
+ * Uses Reanimated CSS transitions (zero shared values / zero worklets) so
+ * transitions run natively on the UI thread across iOS, Android, and Web SSR.
  */
 export function AnimatedSplashScreen({
   onFinish,
@@ -35,120 +44,119 @@ export function AnimatedSplashScreen({
   const { width } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
 
-  const containerOpacity = useSharedValue(1);
-  const raysOpacity = useSharedValue(0);
-  const raysScale = useSharedValue(reducedMotion ? 1 : 0.95);
-  const logoScale = useSharedValue(1);
+  const [phase, setPhase] = useState<SplashPhase>('enter');
+  // Keep SSR and initial browser hydration identical on web, then sync to live viewport/motion prefs.
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
 
-  const logoWidth = Math.min(Math.round(width * 0.36), 180);
+  const hasHydrated = process.env.EXPO_OS !== 'web' || isClient;
+  const effectiveReducedMotion = hasHydrated && reducedMotion;
+  const designWidth = hasHydrated
+    ? clampDesignWidth(width)
+    : DEFAULT_DESIGN_WIDTH;
+  const logoWidth = Math.min(Math.round(designWidth * 0.36), 180);
 
   useEffect(() => {
-    const enterDuration = reducedMotion ? 180 : 320;
-    const hold = reducedMotion ? Math.min(holdDurationMs, 650) : holdDurationMs;
+    const hold = effectiveReducedMotion
+      ? Math.min(holdDurationMs, 650)
+      : holdDurationMs;
     const exitDuration = 280;
 
-    raysOpacity.set(
-      withTiming(1, {
-        duration: enterDuration,
-        easing: EASE_OUT,
-      }),
-    );
+    const rafId = requestAnimationFrame(() => {
+      setPhase('visible');
+    });
 
-    if (!reducedMotion) {
-      raysScale.set(
-        withTiming(1, {
-          duration: enterDuration,
-          easing: EASE_OUT,
-        }),
-      );
+    const exitTimer = setTimeout(() => {
+      setPhase('exit');
+    }, hold);
 
-      logoScale.set(
-        withDelay(
-          hold,
-          withTiming(1.03, {
-            duration: exitDuration,
-            easing: EASE_OUT,
-          }),
-        ),
-      );
-    }
+    const finishTimer = setTimeout(() => {
+      onFinish();
+    }, hold + exitDuration);
 
-    containerOpacity.set(
-      withDelay(
-        hold,
-        withTiming(
-          0,
-          {
-            duration: exitDuration,
-            easing: EASE_OUT,
-          },
-          (finished) => {
-            'worklet';
-            if (finished) {
-              scheduleOnRN(onFinish);
-            }
-          },
-        ),
-      ),
-    );
-  }, [
-    containerOpacity,
-    holdDurationMs,
-    logoScale,
-    onFinish,
-    raysOpacity,
-    raysScale,
-    reducedMotion,
-  ]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(exitTimer);
+      clearTimeout(finishTimer);
+    };
+  }, [effectiveReducedMotion, holdDurationMs, onFinish]);
 
-  const containerAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: containerOpacity.get(),
-  }));
-
-  const topLeftAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: raysOpacity.get(),
-    transform: [{ scale: raysScale.get() }],
-  }));
-
-  const bottomRightAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: raysOpacity.get(),
-    transform: [{ scale: raysScale.get() }],
-  }));
-
-  const logoAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: logoScale.get() }],
-  }));
+  const enterDuration = effectiveReducedMotion ? 180 : 320;
+  const exitDuration = 280;
+  const isRaysVisible = phase !== 'enter';
+  const isExiting = phase === 'exit';
 
   return (
     <Animated.View
-      style={[styles.overlay, containerAnimatedStyle]}
-      pointerEvents="auto"
-      accessibilityViewIsModal
+      style={[
+        styles.overlay,
+        {
+          opacity: isExiting ? 0 : 1,
+          transitionProperty: 'opacity',
+          transitionDuration: exitDuration,
+          transitionTimingFunction: CSS_EASE_OUT,
+        },
+      ]}
+      pointerEvents={isExiting ? 'none' : 'auto'}
       accessibilityLabel="Loading Food app"
     >
       <StatusBar style="dark" />
 
       {/* Top-left subtle gray sunburst */}
       <Animated.View
-        style={[styles.topLeftCorner, topLeftAnimatedStyle]}
+        aria-hidden
         pointerEvents="none"
+        style={[
+          styles.topLeftCorner,
+          {
+            opacity: isRaysVisible ? 1 : 0,
+            transform: [
+              { scale: isRaysVisible || effectiveReducedMotion ? 1 : 0.95 },
+            ],
+            transitionProperty: ['opacity', 'transform'],
+            transitionDuration: enterDuration,
+            transitionTimingFunction: CSS_EASE_OUT,
+          },
+        ]}
       >
-        <SunburstDecoration variant="top-left" screenWidth={width} />
+        <SunburstDecoration variant="top-left" screenWidth={designWidth} />
       </Animated.View>
 
       {/* Centered brand logo */}
       <View style={styles.centerContainer}>
-        <Animated.View style={logoAnimatedStyle}>
+        <Animated.View
+          style={{
+            transform: [{ scale: isExiting && !effectiveReducedMotion ? 1.03 : 1 }],
+            transitionProperty: 'transform',
+            transitionDuration: exitDuration,
+            transitionTimingFunction: CSS_EASE_OUT,
+          }}
+        >
           <FoodLogo width={logoWidth} />
         </Animated.View>
       </View>
 
       {/* Bottom-right orange sunburst */}
       <Animated.View
-        style={[styles.bottomRightCorner, bottomRightAnimatedStyle]}
+        aria-hidden
         pointerEvents="none"
+        style={[
+          styles.bottomRightCorner,
+          {
+            opacity: isRaysVisible ? 1 : 0,
+            transform: [
+              { scale: isRaysVisible || effectiveReducedMotion ? 1 : 0.95 },
+            ],
+            transitionProperty: ['opacity', 'transform'],
+            transitionDuration: enterDuration,
+            transitionTimingFunction: CSS_EASE_OUT,
+          },
+        ]}
       >
-        <SunburstDecoration variant="bottom-right" screenWidth={width} />
+        <SunburstDecoration variant="bottom-right" screenWidth={designWidth} />
       </Animated.View>
     </Animated.View>
   );

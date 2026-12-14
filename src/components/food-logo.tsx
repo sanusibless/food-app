@@ -1,4 +1,5 @@
 import React from 'react';
+import { View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 export type FoodLogoProps = {
@@ -19,15 +20,13 @@ export function FoodLogo({ width = 148 }: FoodLogoProps) {
   const height = Math.round(width * (86 / 168));
 
   return (
-    <Svg
-      width={width}
-      height={height}
-      viewBox="0 0 168 86"
-      fill="none"
+    <View
       accessible
       accessibilityRole="image"
       accessibilityLabel="Food logo"
+      style={{ width, height }}
     >
+      <Svg width={width} height={height} viewBox="0 0 168 86" fill="none">
       {/* Serving cloche dome sitting centered above the two orange "o"s */}
       <G>
         {/* Loop handle at the top of the dome */}
@@ -113,5 +112,6 @@ export function FoodLogo({ width = 148 }: FoodLogoProps) {
         <Rect x={141.2} y={30} width={10.8} height={44.5} rx={5.4} fill={BRAND_DARK} />
       </G>
     </Svg>
+    </View>
   );
 }

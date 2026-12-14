@@ -1,7 +1,8 @@
-import { Ionicons } from '@react-native-vector-icons/ionicons';
 import { Tabs } from "expo-router";
 import { BottomTabBar } from "expo-router/build/layouts/TabsClient.js";
 import { View } from "react-native";
+
+import { Ionicon } from "@/components/ionicon";
 
 
 export default function Layout() {
@@ -36,8 +37,8 @@ export default function Layout() {
                 name="index"
                 options={{
                 title: "Home",
-                tabBarIcon: ({ color, focused }) => (
-                     <Ionicons name="person-outline" color={color} />
+                tabBarIcon: ({ color, size }) => (
+                     <Ionicon name="person-outline" size={size} color={color} />
                 )  
                 }}
             />
