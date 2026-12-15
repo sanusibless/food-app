@@ -21,7 +21,8 @@
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "bundler": "metro"
     },
     "plugins": [
       "expo-router",
@@ -33,7 +34,8 @@
           "imageWidth": 150
         }
       ],
-      "@react-native-vector-icons/fontawesome6"
+      "@react-native-vector-icons/fontawesome6",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,
